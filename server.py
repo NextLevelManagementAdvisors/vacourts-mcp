@@ -365,6 +365,28 @@ async def health(_request):
     return PlainTextResponse("ok")
 
 
+
+def _allowed_hosts(bind_host: str, port: int) -> list[str]:
+    """Host headers the HTTP transport accepts.
+
+    fastmcp >= 3.4.15 turns on DNS-rebinding (Host header) protection when the
+    server binds to loopback and then only accepts Host: 127.0.0.1. Behind nginx
+    the Host is the public name (vacourts.nlma.io), so every /mcp and /register
+    request got 421 Misdirected Request. Allow the public host from MCP_BASE_URL
+    (plus MCP_ALLOWED_HOSTS, comma separated) and the loopback bind address.
+    """
+    from urllib.parse import urlparse
+    hosts = [bind_host, f"{bind_host}:{port}", "localhost", f"localhost:{port}"]
+    base = os.environ.get("MCP_BASE_URL", "").strip()
+    if base:
+        netloc = urlparse(base).netloc
+        if netloc:
+            hosts += [netloc, netloc.split(":")[0]]
+    extra = os.environ.get("MCP_ALLOWED_HOSTS", "")
+    hosts += [h.strip() for h in extra.split(",") if h.strip()]
+    return list(dict.fromkeys(hosts))
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(prog="vacourts-mcp")
     parser.add_argument("--transport", choices=["stdio", "http"],
@@ -384,6 +406,7 @@ if __name__ == "__main__":
                 "GOOGLE_OAUTH_CLIENT_SECRET / MCP_BASE_URL / ALLOWED_GOOGLE_EMAILS, "
                 "or set ALLOW_UNAUTHENTICATED=1 for local testing."
             )
-        mcp.run(transport="http", host=args.host, port=args.port, path=args.path)
+        mcp.run(transport="http", host=args.host, port=args.port, path=args.path,
+                allowed_hosts=_allowed_hosts(args.host, args.port))
     else:
         mcp.run()  # bare stdio (local Claude Desktop / fastmcp dev)
