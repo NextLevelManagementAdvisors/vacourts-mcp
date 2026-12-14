@@ -19,6 +19,7 @@ from fastmcp.server.auth.auth import AccessToken
 from starlette.requests import Request
 from starlette.responses import HTMLResponse, RedirectResponse
 import store
+from redirects import resolve_allowed_redirects
 
 log = logging.getLogger("vacourts.auth")
 
@@ -196,6 +197,13 @@ def build_auth():
     if missing:
         raise SystemExit(f"GOOGLE_OAUTH_CLIENT_ID is set but {', '.join(missing)} missing")
     kw = {}
+    # Which MCP client callbacks may receive auth codes (Claude, Cursor/Grok Bot, ChatGPT, loopback).
+    # See redirects.py and docs/client-auth.md; MCP_ALLOWED_REDIRECTS / MCP_EXTRA_REDIRECTS override.
+    redirects = resolve_allowed_redirects()
+    if redirects is not None:
+        kw["allowed_client_redirect_uris"] = redirects
+    log.info("vacourts: OAuth client redirect allowlist: %s",
+             redirects if redirects is not None else "ANY (unrestricted)")
     # A fixed signing key keeps the FastMCP-issued JWTs (and the derived, disk-persisted
     # OAuth-state directory under FASTMCP_HOME) stable across restarts and client-secret
     # rotations. Without it, OAuthProxy derives the key from GOOGLE_OAUTH_CLIENT_SECRET,
